@@ -369,14 +369,18 @@ def run_tests() -> None:
     assert_equal(len(sample.saved_systems), 1)
 
 
-set_website_title("SolarSense")
 set_site_information(
     author="Nika Gusev",
     description="Estimate solar electricity production and potential reductions in grid dependence.",
-    sources="Drafter documentation, PVWatts, PVGIS, and ChatGPT (AI-assisted development).",
+    sources="Drafter documentation, PVWatts, PVGIS, and ChatGPT.",
     planning=["PLANNING.md"],
-    links=["https://pvwatts.nlr.gov/pvwatts.php", "https://drafter-edu.github.io/drafter/"]
+    links=[
+        "https://github.com/nikagusev/SolarSense",
+        "https://pvwatts.nlr.gov/pvwatts.php",
+        "https://drafter-edu.github.io/drafter/"
+    ]
 )
+
 # CSS is optional presentation styling; it does not affect the Python calculations.
 # Selectors choose HTML elements and the properties control their appearance.
 add_website_css("body", "background-color: #f5faf7; color: #19382b; line-height: 1.65;")
