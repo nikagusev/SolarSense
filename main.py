@@ -96,13 +96,16 @@ def index(state: State) -> Page:
     """Introduce SolarSense and link to its main features."""
     return Page(state, navigation() + [
         Header("SolarSense"),
-        Header("A brighter, more sustainable future", 2),
+        Header("Could solar power cover your household’s electricity needs?", 2),
         "Discover how solar energy could reduce your household's reliance on the grid.",
-        Paragraph("Estimate daily generation, compare it with your electricity needs, "
-                  "and save different solar configurations."),
-        Button("Calculate your solar potential", "calculator"),
-        Button("Explore saved systems", "saved_systems"),
-        Button("Learn about solar energy", "learn")
+        Paragraph("Considering solar panels for your home? Compare different panel sizes and sunlight conditions before deciding what might work for you."),
+        Header("Start here", 2),
+        Paragraph("1. Read the Learn page to understand the inputs and equations."),
+        Button("Start learning", "learn"),
+        Paragraph("2. Try the calculator with sample values, then enter your own."),
+        Button("Open calculator", "calculator"),
+        Paragraph("3. Save and compare your results in My Systems."),
+        Button("Explore saved systems", "saved_systems")
     ])
 
 
@@ -114,18 +117,30 @@ def calculator(state: State) -> Page:
     if state.message != "":
         content.append(Paragraph(state.message))
     content += [
-        Paragraph("Enter your system details. The starting values are examples."),
-        "System name", TextBox("name", system.name), LineBreak(),
-        "Total solar panel area (m²)", TextBox("area", str(system.area)), LineBreak(),
-        "Average peak sunlight hours per day", TextBox("hours", str(system.sunlight_hours)),
-        LineBreak(), "Solar panel efficiency (%)", TextBox("efficiency", str(system.efficiency)),
-        LineBreak(), "Estimated system losses (%)", TextBox("losses", str(system.losses)),
-        LineBreak(), "Daily household electricity use (kWh)",
+        Paragraph("Enter your system details, or load the sample to see how the calculator works."),
+        Button("Load sample values", "load_sample"),
+        "System name (a label for your saved calculation, e.g. My rooftop)", TextBox("name", system.name), LineBreak(),
+        "Total solar panel area (m²): combined surface area of all panels", TextBox("area", str(system.area)), LineBreak(),
+        "Average peak sunlight hours per day: equivalent hours of full-strength sunlight", TextBox("hours", str(system.sunlight_hours)),
+        LineBreak(), "Solar panel efficiency (%): sunlight converted into electricity", TextBox("efficiency", str(system.efficiency)),
+        LineBreak(), "Estimated system losses (%): energy lost through wiring, heat and equipment", TextBox("losses", str(system.losses)),
+        LineBreak(), "Daily household electricity use (kWh): average daily energy use from your bill",
         TextBox("usage", str(system.daily_usage)), LineBreak(),
         Paragraph("Use peak sun hours, not total daylight hours. See Learn for an explanation."),
         Button("Calculate", "calculate")
     ]
     return Page(state, content)
+
+
+@route
+def load_sample(state: State) -> Page:
+    """Restore sample inputs without deleting saved calculations."""
+    state.current_system = initial_state().current_system
+    state.generated_energy = 0.0
+    state.coverage_percentage = 0.0
+    state.calculated = False
+    state.message = "Sample loaded. Select Calculate to see the example results."
+    return calculator(state)
 
 
 @route
@@ -171,6 +186,10 @@ def results(state: State) -> Page:
         Paragraph(f"Remaining daily energy need: {remaining_energy(energy, demand):.2f} kWh"),
         Paragraph(f"Excess daily solar generation: {surplus_energy(energy, demand):.2f} kWh"),
         Paragraph(assessment(energy, demand)),
+        Paragraph(f"Potential share still needed from other sources: {100 - state.coverage_percentage:.1f}%"),
+        Paragraph(f"Estimated monthly solar production (30 days): {energy * 30:.2f} kWh"),
+        Paragraph(f"Estimated yearly solar production (365 days): {energy * 365:.2f} kWh, assuming the same daily average."),
+        Paragraph("Try changing panel area or sunlight hours and saving another result to compare your options."),
         Paragraph("This compares daily energy totals. Actual grid imports depend on when "
                   "electricity is generated and used, and on storage or export arrangements."),
         Button("Save this system", "save_system"),
@@ -210,10 +229,39 @@ def saved_systems(state: State) -> Page:
                     Paragraph(f"Generation: {energy:.2f} kWh/day | Demand: {system.daily_usage:.2f} kWh/day"),
                     Paragraph(f"Potential coverage: {percent:.1f}%"), ProgressBar(percent, 100),
                     Paragraph(f"Remaining need: {remaining_energy(energy, system.daily_usage):.2f} kWh/day"),
+                    Button("Rename this system", "rename_form", [("position", position)]),
                     Button("Delete this system", "delete_system", [("position", position)])]
         position += 1
     content += [HorizontalRule(), Button("Calculate another system", "calculator")]
     return Page(state, content)
+
+
+@route
+def rename_form(state: State, position: int) -> Page:
+    """Open a form for renaming the selected saved system."""
+    if not 0 <= position < len(state.saved_systems):
+        state.message = "That system could not be found."
+        return saved_systems(state)
+    return Page(state, navigation() + [
+        Header("Rename Saved System"),
+        Paragraph("Change the label without changing any saved calculation values."),
+        TextBox("new_name", state.saved_systems[position].name),
+        Button("Save new name", "rename_system", [("position", position)]),
+        Button("Cancel", "saved_systems")
+    ])
+
+
+@route
+def rename_system(state: State, position: int, new_name: str) -> Page:
+    """Rename a saved calculation without changing its other values."""
+    if not 0 <= position < len(state.saved_systems):
+        state.message = "That system could not be found."
+    elif not new_name.strip():
+        state.message = "Please enter a nonempty name. Your original system was kept."
+    else:
+        state.saved_systems[position].name = new_name.strip()
+        state.message = "System renamed."
+    return saved_systems(state)
 
 
 @route
@@ -232,16 +280,33 @@ def learn(state: State) -> Page:
     """Explain the inputs, equations and limitations of the calculator."""
     return Page(state, navigation() + [
         Header("Learn About Solar"),
+        Paragraph("SolarSense estimates how much electricity a solar panel system could produce and compares that amount with household electricity use."),
+        Header("When would I use this tool?", 2),
+        Paragraph("For example, if you are considering rooftop solar, compare a smaller and larger panel area to see how much of your daily electricity demand each might cover."),
         Header("How do solar panels work?", 2),
         Paragraph("Photovoltaic panels convert sunlight into electricity. An inverter "
                   "converts their direct current into alternating current for household use."),
         Header("What are peak sunlight hours?", 2),
         Paragraph("Peak sunlight hours are equivalent hours of sunlight at 1 kW/m², "
                   "not the total hours between sunrise and sunset."),
+        Header("What do the calculator inputs mean?", 2),
+        Paragraph("System name: a nickname for a calculation so you can find it later."),
+        Paragraph("Area: the total surface area of the solar panels in square meters."),
+        Paragraph("Peak sunlight hours: equivalent hours of full-strength sunlight each day."),
+        Paragraph("Efficiency: the percentage of sunlight energy converted into electricity."),
+        Paragraph("Losses: the percentage of generated energy lost through heat, wiring and equipment."),
+        Paragraph("Daily usage: the electricity your household uses each day in kilowatt-hours (kWh). Divide monthly usage on your electricity bill by the number of days in the billing period."),
         Header("How is energy calculated?", 2),
         Paragraph("Daily kWh = area × peak sun hours × 1 kW/m² × efficiency × (1 − losses). "
                   "Efficiency and losses are converted from percentages to decimals."),
+        Paragraph("Generation means the estimated amount of electricity produced by the panels in a day, measured in kWh."),
         Paragraph("Potential coverage = generation ÷ daily usage × 100, capped at 100%."),
+        Header("Worked example", 2),
+        Paragraph("Suppose your home uses 30 kWh per day and you install 20 m² of panels receiving 5 peak sunlight hours, with 20% efficiency and 15% losses."),
+        Paragraph("Daily generation = 20 × 5 × 1 × 0.20 × 0.85 = 17 kWh."),
+        Paragraph("Potential coverage = 17 ÷ 30 × 100 = 56.7%. The remaining daily energy need is 30 − 17 = 13 kWh."),
+        Paragraph("This means the panels could generate about 57% of your daily electricity demand. Actual grid use also depends on when you use the electricity."),
+        Button("Load this example", "load_sample"),
         Header("Can I stop using the grid?", 2),
         Paragraph("Not necessarily. Solar panels do not generate electricity at night. "
                   "Daily energy totals cannot predict actual grid purchases or off-grid operation."),
@@ -251,7 +316,7 @@ def learn(state: State) -> Page:
 
 
 def run_tests() -> None:
-    """Test calculation helpers, all eight routes, and common input errors."""
+    """Test calculation helpers, routes, and common input errors."""
     system = SolarSystem("Test", 20.0, 5.0, 20.0, 15.0, 30.0)
     assert_equal(solar_energy(system), 17.0)
     assert_equal(solar_energy(SolarSystem("Dark", 20, 0, 20, 15, 30)), 0.0)
@@ -290,6 +355,18 @@ def run_tests() -> None:
     assert_equal(delete_system(updated, 0).state.saved_systems[0].name, "Second")
     assert_equal(len(delete_system(updated, 99).state.saved_systems), 1)
     assert_equal(delete_system(updated, 0).state.saved_systems, [])
+    saved = save_system(calculate(initial_state(), "Original", "20", "5", "20", "15", "30").state).state
+    assert_equal(rename_form(saved, 0).state.saved_systems[0].name, "Original")
+    renamed = rename_system(saved, 0, "  Rooftop  ").state
+    assert_equal(renamed.saved_systems[0], SolarSystem("Rooftop", 20, 5, 20, 15, 30))
+    assert_equal(solar_energy(renamed.saved_systems[0]), 17.0)
+    assert_equal(renamed.current_system.name, "Original")
+    assert_equal(rename_system(renamed, 0, " ").state.saved_systems[0].name, "Rooftop")
+    assert_equal(rename_system(renamed, 99, "Other").state.saved_systems[0].name, "Rooftop")
+    sample = load_sample(renamed).state
+    assert_equal(sample.current_system, initial_state().current_system)
+    assert_equal(sample.calculated, False)
+    assert_equal(len(sample.saved_systems), 1)
 
 
 set_website_title("SolarSense")
@@ -302,10 +379,13 @@ set_site_information(
 )
 # CSS is optional presentation styling; it does not affect the Python calculations.
 # Selectors choose HTML elements and the properties control their appearance.
+add_website_css("body", "background-color: #f5faf7; color: #19382b; line-height: 1.65;")
 add_website_css("h1", "color: #176447; font-weight: 700;")
 add_website_css("h2", "color: #276749;")
-add_website_css("button", "margin: 5px; border-radius: 8px;")
-add_website_css("input", "margin: 6px 0 12px 0; max-width: 100%;")
+add_website_css("button", "margin: 6px; padding: 10px 16px; border-radius: 10px; font-weight: 600;")
+add_website_css("input", "margin: 6px 0 16px 0; padding: 9px; max-width: 100%; border: 1px solid #a5c9b5; border-radius: 8px;")
 add_website_css("progress", "width: 100%; accent-color: #25865b;")
 run_tests()
 start_server(initial_state())
+
+
